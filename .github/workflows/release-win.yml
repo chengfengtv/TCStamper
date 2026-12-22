@@ -1,0 +1,81 @@
+name: Build & Bundle Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload to"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Build TCStamper.exe with icon & manifest
+        shell: bash
+        working-directory: win
+        run: |
+          windres -i resource.rc -o rsrc_windows_amd64.syso -O coff
+          mkdir -p ../dist/TCStamper-win64
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-H=windowsgui -s -w" -o ../dist/TCStamper-win64/TCStamper.exe .
+
+      - name: Download & bundle static ffmpeg.exe and ffprobe.exe
+        shell: pwsh
+        run: |
+          gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-master-latest-win64-gpl.zip" -D "$env:TEMP\ff"
+          Expand-Archive -Path "$env:TEMP\ff\ffmpeg-master-latest-win64-gpl.zip" -DestinationPath "$env:TEMP\ff\out" -Force
+          $bin = Get-ChildItem -Path "$env:TEMP\ff\out" -Recurse -Directory -Filter "bin" | Select-Object -First 1
+          Copy-Item "$($bin.FullName)\ffmpeg.exe" -Destination "dist\TCStamper-win64\"
+          Copy-Item "$($bin.FullName)\ffprobe.exe" -Destination "dist\TCStamper-win64\"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Write README & zip all-in-one package
+        shell: bash
+        run: |
+          cat > dist/TCStamper-win64/使用说明.txt <<'EOF'
+          时码嵌入器 (TCStamper) Windows 64位 完整整合包
+
+          【开箱即用】
+          本包已内置 ffmpeg.exe 和 ffprobe.exe，无需额外安装任何环境，解压后直接双击 TCStamper.exe 即可使用！
+
+          【使用方法】
+          1. 解压整个文件夹（请保持 TCStamper.exe 与 ffmpeg.exe、ffprobe.exe 在同一目录）。
+          2. 双击 TCStamper.exe，将 MP4 / MOV 文件或整个文件夹拖进窗口（也可点击「添加文件」或直接拖到 exe 图标上）。
+          3. 自动识别音频里的 LTC 时码并显示在列表中。
+          4. 点击「转换」，默认输出到原视频同级的「带时码」文件夹内（不改动原文件）。
+          5. 双击列表里已完成的条目，可在资源管理器中直接定位输出文件。
+
+          【选项说明】（自动记住上次设置）
+          - 拖入即转换：拖入后自动识别并立即转换。
+          - 替换原文件：不建子文件夹，直接生成同名 .MOV，原文件移入回收站。
+          - 保留 LTC 声道：默认勾选（全程无损不转码）；取消勾选会去掉带时码的声道，保留另一声道并复制为立体声（仅音频重编码为 AAC 256k，视频仍不转码）。
+          EOF
+          cd dist
+          7z a -tzip -mx=7 TCStamper-win64.zip TCStamper-win64
+          ls -lh TCStamper-win64.zip TCStamper-win64/
+
+      - name: Upload to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || 'v1.0.0' }}"
+          gh release upload "$TAG" dist/TCStamper-win64.zip --clobber
+          gh release edit "$TAG" --notes "首个正式版：支持 macOS（Apple Silicon）和 Windows 64 位。
+
+          - **TCStamper-win64.zip**：Windows 完整整合包，已内置 \`ffmpeg.exe\` 和 \`ffprobe.exe\`，解压即用，无需另装环境。
+          - **TCStamper-macOS.zip**：macOS 版（需本机已装 \`brew install ffmpeg\`）。
+          - 功能：自定义图标、实时进度条、取消转换、设置记忆、输出至独立「带时码」文件夹、可选移除 LTC 声道。"

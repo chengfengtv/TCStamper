@@ -18,8 +18,8 @@
 可在右侧 **Releases** 下载已编译的 `TCStamper-macOS.zip` 或 `TCStamper-win64.zip`。
 
 本工具依赖 `ffmpeg` / `ffprobe`：
+- **Windows**：Releases 中的 `TCStamper-win64.zip` 已内置 `ffmpeg.exe` 与 `ffprobe.exe`，**解压即用，无需额外配置环境**。
 - **macOS**：`brew install ffmpeg`
-- **Windows**：将 `ffmpeg.exe` 与 `ffprobe.exe` 放到 `TCStamper.exe` 同级目录，或运行 `winget install Gyan.FFmpeg`
 
 ## 从源码构建
 
