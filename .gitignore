@@ -1,0 +1,5 @@
+.DS_Store
+build/
+Assets/AppIcon.iconset/
+win/*.syso
+win/e2e_tmp_test.go
